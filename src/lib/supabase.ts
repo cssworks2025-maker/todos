@@ -16,4 +16,8 @@ export type TodoRow = {
   done: boolean;
   created_at: string;
   updated_at: string;
+  font: string | null;
+  font_size: string | null;
+  attachment: string | null;
+  is_priority: boolean;
 };
