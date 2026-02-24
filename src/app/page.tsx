@@ -27,6 +27,7 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
 
   const fetchTodos = useCallback(async () => {
     if (!supabase) return;
@@ -69,6 +70,7 @@ export default function Home() {
       return;
     }
     await fetchTodos();
+    setIsEditorOpen(false);
   };
 
   const toggleTodo = async (id: string) => {
@@ -98,10 +100,6 @@ export default function Home() {
       return;
     }
     setTodos((prev) => prev.filter((t) => t.id !== id));
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter") addTodo();
   };
 
   if (!supabase) {
@@ -146,25 +144,46 @@ export default function Home() {
           </p>
         )}
 
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="새 할 일 입력..."
-            className="flex-1 px-4 py-3 rounded-lg bg-[var(--card)] border border-[var(--card-border)] text-[var(--foreground)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent transition-shadow"
-          />
+        {!isEditorOpen ? (
           <button
             type="button"
-            onClick={addTodo}
-            disabled={loading}
-            className="p-3 rounded-lg bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] transition-colors flex items-center justify-center disabled:opacity-50"
-            aria-label="추가"
+            onClick={() => setIsEditorOpen(true)}
+            className="flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-dashed border-[var(--card-border)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
           >
             <Plus className="w-5 h-5" />
+            <span>새 할 일 추가</span>
           </button>
-        </div>
+        ) : (
+          <div className="rounded-lg bg-[var(--card)] border border-[var(--card-border)] p-4 space-y-3">
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="할 일 내용을 입력하세요..."
+              rows={3}
+              className="w-full resize-none px-3 py-2 rounded-md bg-transparent border border-[var(--card-border)] text-[var(--foreground)] placeholder:text-[var(--muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditorOpen(false);
+                  setInput("");
+                }}
+                className="px-3 py-2 rounded-md text-xs sm:text-sm text-[var(--muted)] hover:bg-[var(--card-border)] transition-colors"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={addTodo}
+                disabled={loading || !input.trim()}
+                className="px-3 py-2 rounded-md bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-50 text-xs sm:text-sm transition-colors"
+              >
+                추가
+              </button>
+            </div>
+          </div>
+        )}
 
         {loading ? (
           <div className="py-12 flex justify-center text-[var(--muted)]">
