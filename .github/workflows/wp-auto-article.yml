@@ -1,6 +1,11 @@
 name: wp-auto-article
 
 on:
+  push:
+    branches:
+      - master
+    paths:
+      - ".github/workflows/wp-auto-article.yml"
   schedule:
     # 21:00 KST = 12:00 UTC
     - cron: "0 12 * * *"
