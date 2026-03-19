@@ -116,7 +116,8 @@ async function openaiChat({ system, user }) {
     },
     body: JSON.stringify({
       model: OPENAI_MODEL,
-      temperature: 0.7,
+      temperature: 0.2,
+      max_tokens: 1200,
       messages: [
         { role: "system", content: system },
         { role: "user", content: user },
@@ -159,12 +160,61 @@ function truncate(str, max) {
   return s.slice(0, Math.max(0, max - 1)).trimEnd() + "…";
 }
  
-function safeJsonParseOrNull(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
+function preview(text, max = 220) {
+  return String(text)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
+function stripCodeFences(text) {
+  // Remove markdown code fences: ```json ... ```
+  return String(text).replace(/```(?:json)?\s*([\s\S]*?)\s*```/gi, "$1").trim();
+}
+
+function safeJsonParseOrNull(text, kind = "auto") {
+  const raw = stripCodeFences(text);
+  const t = String(raw).trim();
+
+  const tryParse = (candidate) => {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      return null;
+    }
+  };
+
+  // 1) Try full string first
+  const full = tryParse(t);
+  if (full !== null) {
+    if (kind === "array") return Array.isArray(full) ? full : null;
+    if (kind === "object") return Array.isArray(full) ? null : full;
+    return full;
   }
+
+  // 2) Try array extraction
+  if (kind === "auto" || kind === "array") {
+    const start = t.indexOf("[");
+    const end = t.lastIndexOf("]");
+    if (start !== -1 && end !== -1 && end > start) {
+      const sub = t.slice(start, end + 1);
+      const parsed = tryParse(sub);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  }
+
+  // 3) Try object extraction
+  if (kind === "auto" || kind === "object") {
+    const start = t.indexOf("{");
+    const end = t.lastIndexOf("}");
+    if (start !== -1 && end !== -1 && end > start) {
+      const sub = t.slice(start, end + 1);
+      const parsed = tryParse(sub);
+      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    }
+  }
+
+  return null;
 }
  
 async function pickTopicAvoidingDupes() {
@@ -172,12 +222,15 @@ async function pickTopicAvoidingDupes() {
     "너는 한국어 테크 블로그의 편집장이다. 과장/클릭베이트를 금지하고, 확인 불가한 사실은 단정하지 않는다.";
   const user =
     "요즘 검색량과 이슈가 많은 'AI' 관련 아티클 주제 12개를 제안해줘. " +
-    "각 항목은 짧은 제목 형태로. 출력은 반드시 JSON 배열로만 출력해. 예: [\"제목1\", \"제목2\"]";
+    "각 항목은 짧은 제목 형태로. 출력은 반드시 JSON 배열로만 출력해. 예: [\"제목1\", \"제목2\"]. " +
+    "코드펜스(```) 금지, 다른 설명 금지.";
  
   const raw = await openaiChat({ system, user });
-  const arr = safeJsonParseOrNull(raw);
+  const arr = safeJsonParseOrNull(raw, "array");
   const topics = Array.isArray(arr) ? arr.map((s) => String(s).trim()).filter(Boolean) : [];
-  if (topics.length === 0) throw new Error("Failed to parse topic list from OpenAI");
+  if (topics.length === 0) {
+    throw new Error(`Failed to parse topic list from OpenAI. Output preview: ${preview(raw, 260)}`);
+  }
  
   const sinceIso = daysAgoIso(WP_DUP_DAYS);
   const recent = await wpFetch("/posts", {
@@ -218,11 +271,14 @@ async function generateArticle(topic) {
     "본문 요구사항:\n" +
     "- 길이: 900~1400자\n" +
     "- 구성: 문제 제기 → 핵심 개념 3~5개 → 실무 팁 3개 → 체크리스트(불릿) → 마무리\n" +
-    "- 특정 제품/회사를 과도하게 홍보하지 말 것\n";
+    "- 특정 제품/회사를 과도하게 홍보하지 말 것\n" +
+    "- 코드펜스(```) 금지, 다른 설명 금지.";
  
   const raw = await openaiChat({ system, user });
-  const obj = safeJsonParseOrNull(raw);
-  if (!obj || typeof obj !== "object") throw new Error("Failed to parse article JSON from OpenAI");
+  const obj = safeJsonParseOrNull(raw, "object");
+  if (!obj || typeof obj !== "object") {
+    throw new Error(`Failed to parse article JSON from OpenAI. Output preview: ${preview(raw, 260)}`);
+  }
  
   const title = String(obj.title || "").trim();
   const slug = String(obj.slug || "").trim();
