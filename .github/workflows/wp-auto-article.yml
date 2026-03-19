@@ -1,0 +1,36 @@
+name: wp-auto-article
+
+on:
+  schedule:
+    # 21:00 KST = 12:00 UTC
+    - cron: "0 12 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+          WP_BASE_URL: ${{ secrets.WP_BASE_URL }}
+          WP_USERNAME: ${{ secrets.WP_USERNAME }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          WP_STATUS: ${{ secrets.WP_STATUS }}
+          WP_CATEGORY_IDS: ${{ secrets.WP_CATEGORY_IDS }}
+          WP_TAG_NAMES: ${{ secrets.WP_TAG_NAMES }}
+          WP_AUTHOR_ID: ${{ secrets.WP_AUTHOR_ID }}
+          WP_EXCERPT_MAX_CHARS: ${{ secrets.WP_EXCERPT_MAX_CHARS }}
+          WP_DUP_DAYS: ${{ secrets.WP_DUP_DAYS }}
+        run: node scripts/wp-auto-article.mjs
+
